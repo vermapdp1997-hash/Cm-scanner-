@@ -1240,6 +1240,7 @@ Float32List _buildSmoothToneLut(double blackAnchor, double paperSnap, double ink
   }
   return lut;
 }
+
 Uint8List _processRgbaCore({
   required Uint8List src,
   required int w,
@@ -2237,7 +2238,7 @@ class SmartAdManager with WidgetsBindingObserver {
   static final SmartAdManager _instance = SmartAdManager._();
 
   static String get bannerAdUnitId =>
-      kDebugMode ? 'ca-app-pub-3940256099942544/6300978111' : 'ca-app-pub-7940311763952252/18560681091';
+      kDebugMode ? 'ca-app-pub-3940256099942544/6300978111' : 'ca-app-pub-7940311763952252/1856068109';
 
   static String get interstitialAdUnitId =>
       kDebugMode ? 'ca-app-pub-3940256099942544/1033173712' : 'ca-app-pub-7940311763952252/8603428959';
@@ -4059,14 +4060,7 @@ class _MainDashboardScreenState extends State<MainDashboardScreen> {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              NonGovDisclaimerCard(
-                compact: true,
-                sources: [
-                  {'label': 'Passport Photo Guidelines', 'url': 'https://www.passportindia.gov.in'},
-                  {'label': 'Income Tax / PAN Portal', 'url': 'https://www.incometax.gov.in'},
-                  {'label': 'GST Official Portal', 'url': 'https://www.gst.gov.in'},
-                ],
-              ),
+              NonGovDisclaimerCard(compact: true),
               SizedBox(height: 8),
               Text(
                 '1. On-Device Processing: All camera scans, document cropping, filters, and OCR text recognition run locally on your device. Your documents are never uploaded to external servers.\n\n'
@@ -4575,11 +4569,11 @@ class _MainDashboardScreenState extends State<MainDashboardScreen> {
           childAspectRatio: 0.88,
           children: [
             _buildToolCard('Resume Maker', 'Pro CV Maker', Icons.assignment_ind_rounded, const Color(0xFF0277BD), () => Navigator.push(context, MaterialPageRoute(builder: (_) => const ResumeBuilderScreen()))),
-            _buildToolCard('GST Invoice', 'With Tax Slips', Icons.receipt_long_rounded, const Color(0xFF2E7D32), () => Navigator.push(context, MaterialPageRoute(builder: (_) => const InvoiceMakerProScreen()))),
+            _buildToolCard('Tax Invoice', 'With Tax Slips', Icons.receipt_long_rounded, const Color(0xFF2E7D32), () => Navigator.push(context, MaterialPageRoute(builder: (_) => const InvoiceMakerProScreen()))),
             _buildToolCard('Slides Maker', 'PPT Slides', Icons.slideshow_rounded, const Color(0xFFD84315), () => Navigator.push(context, MaterialPageRoute(builder: (_) => const PowerPointStudioScreen()))),
             _buildToolCard('Letters', 'Formal Letters', Icons.mail_outline_rounded, const Color(0xFF6A1B9A), () => Navigator.push(context, MaterialPageRoute(builder: (_) => const LetterTemplatesScreen()))),
             _buildToolCard('Notes & TXT', 'Text Editor', Icons.edit_note_rounded, const Color(0xFF00796B), () => Navigator.push(context, MaterialPageRoute(builder: (_) => const TxtEditorNotesScreen()))),
-            _buildToolCard('Passport Photo', '4/8/16 Prints', Icons.portrait_rounded, Colors.blue, () => Navigator.push(context, MaterialPageRoute(builder: (_) => const PassportPhotoStudioScreen()))),
+            _buildToolCard('ID Photo Studio', '4/8/16 Prints', Icons.portrait_rounded, Colors.blue, () => Navigator.push(context, MaterialPageRoute(builder: (_) => const PassportPhotoStudioScreen()))),
           ],
         ),
         const SizedBox(height: 20),
@@ -6747,7 +6741,7 @@ class _UnicodePdfHelper {
   }
 }
 
-// 6. PASSPORT PHOTO STUDIO (MULTI-PAGE PAGINATION + TEMP CLEANUP)
+// 6. ID PHOTO STUDIO (MULTI-PAGE PAGINATION + TEMP CLEANUP)
 class PassportPhotoStudioScreen extends StatefulWidget {
   const PassportPhotoStudioScreen({super.key});
   @override
@@ -6757,7 +6751,7 @@ class PassportPhotoStudioScreen extends StatefulWidget {
 class _PassportPhotoStudioScreenState extends State<PassportPhotoStudioScreen> {
   String? _photoPath;
   int _copies = 8;
-  String _presetSize = 'Indian Passport (3.5x4.5 cm)';
+  String _presetSize = 'Standard ID (3.5x4.5 cm)';
   String _bgChoice = 'White';
   final Set<String> _ownedTempFiles = {};
 
@@ -6800,7 +6794,7 @@ class _PassportPhotoStudioScreenState extends State<PassportPhotoStudioScreen> {
         setState(() => _photoPath = normalizeLocalFilePath(mlImages.first));
       }
     } catch (e) {
-      debugPrint("Passport ML Kit err: $e");
+      debugPrint("Photo ML Kit err: $e");
     } finally {
       await scanner.close();
     }
@@ -6831,7 +6825,7 @@ class _PassportPhotoStudioScreenState extends State<PassportPhotoStudioScreen> {
     final pdf = pw.Document();
     final passImg = pw.MemoryImage(await File(readyPath).readAsBytes());
     double w = 110, h = 145;
-    if (_presetSize.contains('US Visa')) { w = 140; h = 140; } else if (_presetSize.contains('PAN Card')) { w = 95; h = 130; } else if (_presetSize.contains('Stamp')) { w = 80; h = 100; }
+    if (_presetSize.contains('Square Photo')) { w = 140; h = 140; } else if (_presetSize.contains('Card Photo')) { w = 95; h = 130; } else if (_presetSize.contains('Stamp')) { w = 80; h = 100; }
     PdfColor bgColor = PdfColors.white;
     if (_bgChoice == 'Studio Blue') bgColor = PdfColor.fromInt(0xFFBBDEFB);
     if (_bgChoice == 'Light Grey') bgColor = PdfColor.fromInt(0xFFECEFF1);
@@ -6876,16 +6870,16 @@ class _PassportPhotoStudioScreenState extends State<PassportPhotoStudioScreen> {
         build: (_) => rows,
       ),
     );
-    final file = File("${tempDir.path}/Passport_Sheet_${_copies}_Prints.pdf");
+    final file = File("${tempDir.path}/Photo_Sheet_${_copies}_Prints.pdf");
     await file.writeAsBytes(await pdf.save());
-    await Share.shareXFiles([XFile(file.path)], text: 'Passport Photos Print Sheet');
+    await Share.shareXFiles([XFile(file.path)], text: 'ID Photos Print Sheet');
     SmartAdManager.showInterstitialAfterTask(waitForResumeIfPaused: true);
   }
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('Passport Photo Studio')),
+      appBar: AppBar(title: const Text('ID Photo Studio')),
       body: SingleChildScrollView(
         padding: const EdgeInsets.all(16),
         child: Column(
@@ -6894,7 +6888,7 @@ class _PassportPhotoStudioScreenState extends State<PassportPhotoStudioScreen> {
             const SizedBox(height: 12),
             Row(mainAxisAlignment: MainAxisAlignment.center, children: [ElevatedButton.icon(icon: const Icon(Icons.photo_library_rounded), label: const Text('From Gallery'), onPressed: _pickPhotoFromGallery), const SizedBox(width: 10), ElevatedButton.icon(icon: const Icon(Icons.camera_alt_rounded), label: const Text('Camera Scan'), onPressed: _scanPhotoCamera)]),
             const SizedBox(height: 16),
-            DropdownButtonFormField<String>(value: _presetSize, decoration: const InputDecoration(labelText: 'Standard Photo Size', border: OutlineInputBorder()), items: const [DropdownMenuItem(value: 'Indian Passport (3.5x4.5 cm)', child: Text('Indian Passport (3.5x4.5 cm)')), DropdownMenuItem(value: 'PAN Card (2.5x3.5 cm)', child: Text('PAN Card (2.5x3.5 cm)')), DropdownMenuItem(value: 'US Visa / OCI (2x2 inch)', child: Text('US Visa / OCI (2x2 inch)')), DropdownMenuItem(value: 'Stamp Size (2x2.5 cm)', child: Text('Stamp Size (2x2.5 cm)'))], onChanged: (v) { if (v != null) setState(() => _presetSize = v); }),
+            DropdownButtonFormField<String>(value: _presetSize, decoration: const InputDecoration(labelText: 'Standard Photo Size', border: OutlineInputBorder()), items: const [DropdownMenuItem(value: 'Standard ID (3.5x4.5 cm)', child: Text('Standard ID (3.5x4.5 cm)')), DropdownMenuItem(value: 'Card Photo (2.5x3.5 cm)', child: Text('Card Photo (2.5x3.5 cm)')), DropdownMenuItem(value: 'Square Photo (2x2 inch)', child: Text('Square Photo (2x2 inch)')), DropdownMenuItem(value: 'Stamp Size (2x2.5 cm)', child: Text('Stamp Size (2x2.5 cm)'))], onChanged: (v) { if (v != null) setState(() => _presetSize = v); }),
             const SizedBox(height: 12),
             DropdownButtonFormField<String>(value: _bgChoice, decoration: const InputDecoration(labelText: 'Background Color', border: OutlineInputBorder()), items: const [DropdownMenuItem(value: 'White', child: Text('Pure White')), DropdownMenuItem(value: 'Studio Blue', child: Text('Studio Light Blue')), DropdownMenuItem(value: 'Light Grey', child: Text('Light Grey'))], onChanged: (v) { if (v != null) setState(() => _bgChoice = v); }),
             const SizedBox(height: 16),
@@ -7050,7 +7044,7 @@ class _SignPainter extends CustomPainter {
   @override
   bool shouldRepaint(covariant CustomPainter oldDelegate) => true;
 }
-// 8. GST TAX INVOICE MAKER
+// 8. TAX INVOICE MAKER
 class InvoiceMakerProScreen extends StatefulWidget {
   const InvoiceMakerProScreen({super.key});
   @override
@@ -7098,7 +7092,7 @@ class _InvoiceMakerProScreenState extends State<InvoiceMakerProScreen> {
         }),
         {'divider': true},
         {'text': 'Subtotal: ₹${subtotal.toStringAsFixed(2)}', 'size': 26.0},
-        {'text': 'GST (${(_gstRate * 100).toInt()}%): ₹${gstAmount.toStringAsFixed(2)}', 'size': 26.0},
+        {'text': 'Tax (${(_gstRate * 100).toInt()}%): ₹${gstAmount.toStringAsFixed(2)}', 'size': 26.0},
         {'text': 'Grand Total: ₹${grandTotal.toStringAsFixed(2)}', 'size': 32.0, 'bold': true, 'color': const Color(0xFF2E7D32)},
       ];
       final pngPages = await _UnicodePdfHelper.renderLinesToA4PngPages(blocks: blocks);
@@ -7123,7 +7117,7 @@ class _InvoiceMakerProScreenState extends State<InvoiceMakerProScreen> {
                 pw.SizedBox(height: 10),
                 pw.TableHelper.fromTextArray(headers: ['Item / Service', 'Qty', 'Rate (INR)', 'Total (INR)'], data: _items.map((it) => [it['name'], '${it['qty']}', '${it['price']}', '${(it['price'] * it['qty']).toStringAsFixed(2)}']).toList()),
                 pw.SizedBox(height: 16),
-                pw.Align(alignment: pw.Alignment.centerRight, child: pw.Column(crossAxisAlignment: pw.CrossAxisAlignment.end, children: [pw.Text('Subtotal: INR ${subtotal.toStringAsFixed(2)}'), pw.Text('GST (${(_gstRate * 100).toInt()}%): INR ${gstAmount.toStringAsFixed(2)}'), pw.Divider(), pw.Text('Grand Total: INR ${grandTotal.toStringAsFixed(2)}', style: pw.TextStyle(fontSize: 16, fontWeight: pw.FontWeight.bold, color: PdfColors.green800))])),
+                pw.Align(alignment: pw.Alignment.centerRight, child: pw.Column(crossAxisAlignment: pw.CrossAxisAlignment.end, children: [pw.Text('Subtotal: INR ${subtotal.toStringAsFixed(2)}'), pw.Text('Tax (${(_gstRate * 100).toInt()}%): INR ${gstAmount.toStringAsFixed(2)}'), pw.Divider(), pw.Text('Grand Total: INR ${grandTotal.toStringAsFixed(2)}', style: pw.TextStyle(fontSize: 16, fontWeight: pw.FontWeight.bold, color: PdfColors.green800))])),
               ],
             ),
           ),
@@ -7139,7 +7133,7 @@ class _InvoiceMakerProScreenState extends State<InvoiceMakerProScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('GST Tax Invoice Maker')),
+      appBar: AppBar(title: const Text('Tax Invoice Maker')),
       body: SingleChildScrollView(
         padding: const EdgeInsets.all(16),
         child: Column(
@@ -7180,7 +7174,7 @@ class _InvoiceMakerProScreenState extends State<InvoiceMakerProScreen> {
               ],
             ),
             const SizedBox(height: 12),
-            Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [const Text('GST Slab Rate:'), DropdownButton<double>(value: _gstRate, items: const [DropdownMenuItem(value: 0.0, child: Text('0% Exempt')), DropdownMenuItem(value: 0.05, child: Text('5% GST')), DropdownMenuItem(value: 0.12, child: Text('12% GST')), DropdownMenuItem(value: 0.18, child: Text('18% Standard')), DropdownMenuItem(value: 0.28, child: Text('28% Luxury'))], onChanged: (v) { if (v != null) setState(() => _gstRate = v); })]),
+            Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [const Text('Tax Rate:'), DropdownButton<double>(value: _gstRate, items: const [DropdownMenuItem(value: 0.0, child: Text('0% Exempt')), DropdownMenuItem(value: 0.05, child: Text('5% Tax')), DropdownMenuItem(value: 0.12, child: Text('12% Tax')), DropdownMenuItem(value: 0.18, child: Text('18% Tax')), DropdownMenuItem(value: 0.28, child: Text('28% Tax'))], onChanged: (v) { if (v != null) setState(() => _gstRate = v); })]),
             const Divider(),
             ...List.generate(_items.length, (i) {
               final it = _items[i];
@@ -7200,7 +7194,7 @@ class _InvoiceMakerProScreenState extends State<InvoiceMakerProScreen> {
               );
             }),
             const SizedBox(height: 20),
-            ElevatedButton.icon(style: ElevatedButton.styleFrom(backgroundColor: appPrimaryColor.value, foregroundColor: Colors.white, minimumSize: const Size.fromHeight(48)), icon: const Icon(Icons.picture_as_pdf), label: const Text('Export Official Tax Invoice PDF'), onPressed: _items.isEmpty ? null : _exportInvoicePdf),
+            ElevatedButton.icon(style: ElevatedButton.styleFrom(backgroundColor: appPrimaryColor.value, foregroundColor: Colors.white, minimumSize: const Size.fromHeight(48)), icon: const Icon(Icons.picture_as_pdf), label: const Text('Export Tax Invoice PDF'), onPressed: _items.isEmpty ? null : _exportInvoicePdf),
           ],
         ),
       ),
