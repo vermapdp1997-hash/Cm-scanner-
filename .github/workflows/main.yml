@@ -501,7 +501,7 @@ jobs:
                   </activity>
                   <meta-data
                       android:name="com.google.android.gms.ads.APPLICATION_ID"
-                      android:value="ca-app-pub-7940311763952252~7807809920" />
+                      android:value="ca-app-pub-7940311763952252~5360198844" />
                   <meta-data
                       android:name="flutterEmbedding"
                       android:value="2" />
@@ -522,7 +522,7 @@ jobs:
 
           # 4. Optional Release Keystore (अगर GitHub Secrets जुड़े हों तो Play Store Signed AAB बनेगा)
           if [ -n "$KEYSTORE_BASE64" ]; then
-            echo "$KEYSTORE_BASE64" | base64 -d > android/app/upload-keystore.jks
+            echo "$KEYSTORE_BASE64" | tr -d '\n\r ' | base64 -d > android/app/upload-keystore.jks
             cat << EOF > android/key.properties
           storePassword=$KEYSTORE_PASSWORD
           keyPassword=$KEY_PASSWORD
