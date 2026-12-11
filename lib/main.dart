@@ -2160,6 +2160,7 @@ class ProCompressionEngine {
         ),
       ),
     );
+    SmartAdManager.showInterstitialAfterTask();
   }
 }
 
@@ -2269,19 +2270,18 @@ class SmartAdManager with WidgetsBindingObserver {
   SmartAdManager._();
   static final SmartAdManager _instance = SmartAdManager._();
 
-  // ⚠️ TESTING MODE: Abhi Google Test Ads ON hain (true) taaki aap test kar sakein.
-  // Play Store par update upload karne se pehle ise false karein aur apni NAYI AdMob IDs dalein!
-  static const bool useGoogleTestAds = true;
+  // Play Store Production Mode: Real AdMob IDs active (Debug mode mein auto Test Ads chalenge)
+  static const bool useGoogleTestAds = false;
 
   static String get bannerAdUnitId => (kDebugMode || useGoogleTestAds)
       ? 'ca-app-pub-3940256099942544/6300978111'
-      : 'ca-app-pub-7940311763952252/1856068109'; // <-- Replace with your NEW Banner Ad Unit ID
+      : 'ca-app-pub-7940311763952252/5704312187';
 
   static String get interstitialAdUnitId => (kDebugMode || useGoogleTestAds)
       ? 'ca-app-pub-3940256099942544/1033173712'
-      : 'ca-app-pub-7940311763952252/8603428959'; // <-- Replace with your NEW Interstitial Ad Unit ID
+      : 'ca-app-pub-7940311763952252/1482703980';
 
-  static const Duration _cooldown = Duration(seconds: 90);
+  static const Duration _cooldown = Duration(seconds: 45);
   static bool _initialized = false;
   static InterstitialAd? _interstitialAd;
   static bool _isLoadingInterstitial = false;
@@ -2351,8 +2351,8 @@ class SmartAdManager with WidgetsBindingObserver {
     );
   }
 
-  /// Shows a preloaded Interstitial ONLY after user finishes an export/share task,
-  /// respects a 90s cooldown, and waits cleanly if the user is in the system Share sheet.
+  /// Shows a preloaded Interstitial ONLY after user finishes an export/save/compress/share task,
+  /// respects a 45s cooldown, and waits cleanly if the user is in the system Share sheet.
   static void showInterstitialAfterTask({bool waitForResumeIfPaused = false}) {
     if (!AdConsentManager.canRequestAdsNotifier.value || _isCooldownActive()) {
       preloadInterstitial();
@@ -2363,7 +2363,7 @@ class SmartAdManager with WidgetsBindingObserver {
       Future.delayed(const Duration(milliseconds: 550), () {
         if (_isCooldownActive() || !AdConsentManager.canRequestAdsNotifier.value) return;
         final state = WidgetsBinding.instance.lifecycleState;
-        if (state == AppLifecycleState.resumed) {
+        if (state == null || state == AppLifecycleState.resumed) {
           _showNowIfReady();
         } else {
           _pendingShowOnResume = true;
@@ -2379,7 +2379,8 @@ class SmartAdManager with WidgetsBindingObserver {
 
   static void _showNowIfReady() {
     if (_isCooldownActive() || !AdConsentManager.canRequestAdsNotifier.value) return;
-    if (WidgetsBinding.instance.lifecycleState != AppLifecycleState.resumed) return;
+    final state = WidgetsBinding.instance.lifecycleState;
+    if (state != null && state != AppLifecycleState.resumed) return;
     final ad = _interstitialAd;
     if (ad == null) {
       preloadInterstitial();
@@ -7360,6 +7361,7 @@ class _ResumeBuilderScreenState extends State<ResumeBuilderScreen> {
     );
   }
 }
+// ==================== PART 5B OF 6 END ====================
 // ==================== PART 5C OF 6 START ====================
 // 10. POWERPOINT / SLIDES MAKER
 class PowerPointStudioScreen extends StatefulWidget {
@@ -7983,4 +7985,3 @@ class _QrRectPainter extends CustomPainter {
   bool shouldRepaint(covariant _QrRectPainter oldDelegate) => true;
 }
 // ==================== PART 5C OF 6 END ====================
-// ==================== PART 5B OF 6 END ====================
