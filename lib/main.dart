@@ -732,6 +732,7 @@ class ProDocImageProcessor {
     return sourcePath;
   }
 }
+
 // Fast automatic document edge/quad detector running inside Isolate (~8-15ms)
 List<List<double>> _detectDocCornersIsolate(Uint8List src, int w, int h) {
   const fallback = [
@@ -2162,11 +2163,14 @@ class ProCompressionEngine {
   }
 }
 
-// GOOGLE ADMOB + UMP CONSENT MANAGER (PLAY STORE POLICY COMPLIANT)
+// GOOGLE ADMOB + UMP CONSENT MANAGER (PLAY STORE POLICY COMPLIANT + AUTO-RETRY)
 class AdConsentManager {
   static final ValueNotifier<bool> canRequestAdsNotifier = ValueNotifier(false);
   static final ValueNotifier<bool> privacyOptionsRequiredNotifier = ValueNotifier(false);
   static bool _mobileAdsInitialized = false;
+  static bool _isConsentInFlight = false;
+  static int _consentRetryCount = 0;
+  static Timer? _consentRetryTimer;
 
   static Future<void> _initMobileAdsIfNeeded() async {
     if (!_mobileAdsInitialized) {
@@ -2176,12 +2180,23 @@ class AdConsentManager {
       } catch (e) {
         _mobileAdsInitialized = false;
         debugPrint("MobileAds init err: $e");
+        return;
       }
     }
     canRequestAdsNotifier.value = true;
   }
 
+  static void _scheduleConsentRetry() {
+    if (_consentRetryCount >= 3 || _consentRetryTimer?.isActive == true) return;
+    _consentRetryCount++;
+    _consentRetryTimer = Timer(Duration(seconds: 8 * _consentRetryCount), () {
+      initializeConsentAndAds();
+    });
+  }
+
   static Future<void> initializeConsentAndAds() async {
+    if (_isConsentInFlight) return;
+    _isConsentInFlight = true;
     try {
       if (await ConsentInformation.instance.canRequestAds()) {
         await _initMobileAdsIfNeeded();
@@ -2192,6 +2207,8 @@ class AdConsentManager {
       ConsentInformation.instance.requestConsentInfoUpdate(
         ConsentRequestParameters(),
         () async {
+          _isConsentInFlight = false;
+          _consentRetryCount = 0;
           ConsentForm.loadAndShowConsentFormIfRequired((FormError? formError) async {
             if (formError != null) {
               debugPrint("UMP Consent Form err: ${formError.message}");
@@ -2201,21 +2218,36 @@ class AdConsentManager {
                   (await ConsentInformation.instance.getPrivacyOptionsRequirementStatus()) == PrivacyOptionsRequirementStatus.required;
               if (await ConsentInformation.instance.canRequestAds()) {
                 await _initMobileAdsIfNeeded();
+              } else if (SmartAdManager.useGoogleTestAds || kDebugMode) {
+                await _initMobileAdsIfNeeded();
               }
             } catch (_) {}
           });
         },
         (FormError error) async {
+          _isConsentInFlight = false;
           debugPrint("UMP Consent update err: ${error.message}");
           try {
             if (await ConsentInformation.instance.canRequestAds()) {
               await _initMobileAdsIfNeeded();
+            } else if (SmartAdManager.useGoogleTestAds || kDebugMode) {
+              await _initMobileAdsIfNeeded();
+            } else {
+              _scheduleConsentRetry();
             }
-          } catch (_) {}
+          } catch (_) {
+            _scheduleConsentRetry();
+          }
         },
       );
     } catch (e) {
+      _isConsentInFlight = false;
       debugPrint("AdConsentManager err: $e");
+      if (SmartAdManager.useGoogleTestAds || kDebugMode) {
+        await _initMobileAdsIfNeeded();
+      } else {
+        _scheduleConsentRetry();
+      }
     }
   }
 
@@ -2232,21 +2264,29 @@ class AdConsentManager {
   }
 }
 
-// SMART NON-INTRUSIVE AD MANAGER (BANNER + POST-TASK COOLDOWN INTERSTITIAL)
+// SMART NON-INTRUSIVE AD MANAGER (BANNER + POST-TASK COOLDOWN INTERSTITIAL + AUTO-RETRY)
 class SmartAdManager with WidgetsBindingObserver {
   SmartAdManager._();
   static final SmartAdManager _instance = SmartAdManager._();
 
-  static String get bannerAdUnitId =>
-      kDebugMode ? 'ca-app-pub-3940256099942544/6300978111' : 'ca-app-pub-7940311763952252/1856068109';
+  // ⚠️ TESTING MODE: Abhi Google Test Ads ON hain (true) taaki aap test kar sakein.
+  // Play Store par update upload karne se pehle ise false karein aur apni NAYI AdMob IDs dalein!
+  static const bool useGoogleTestAds = true;
 
-  static String get interstitialAdUnitId =>
-      kDebugMode ? 'ca-app-pub-3940256099942544/1033173712' : 'ca-app-pub-7940311763952252/8603428959';
+  static String get bannerAdUnitId => (kDebugMode || useGoogleTestAds)
+      ? 'ca-app-pub-3940256099942544/6300978111'
+      : 'ca-app-pub-7940311763952252/1856068109'; // <-- Replace with your NEW Banner Ad Unit ID
+
+  static String get interstitialAdUnitId => (kDebugMode || useGoogleTestAds)
+      ? 'ca-app-pub-3940256099942544/1033173712'
+      : 'ca-app-pub-7940311763952252/8603428959'; // <-- Replace with your NEW Interstitial Ad Unit ID
 
   static const Duration _cooldown = Duration(seconds: 90);
   static bool _initialized = false;
   static InterstitialAd? _interstitialAd;
   static bool _isLoadingInterstitial = false;
+  static int _interstitialRetryCount = 0;
+  static Timer? _interstitialRetryTimer;
   static DateTime? _lastInterstitialShownAt;
   static bool _pendingShowOnResume = false;
   static DateTime? _pendingArmedAt;
@@ -2281,6 +2321,8 @@ class SmartAdManager with WidgetsBindingObserver {
       adLoadCallback: InterstitialAdLoadCallback(
         onAdLoaded: (ad) {
           _isLoadingInterstitial = false;
+          _interstitialRetryCount = 0;
+          _interstitialRetryTimer?.cancel();
           _interstitialAd = ad;
           ad.fullScreenContentCallback = FullScreenContentCallback(
             onAdDismissedFullScreenContent: (ad) {
@@ -2299,6 +2341,11 @@ class SmartAdManager with WidgetsBindingObserver {
           _isLoadingInterstitial = false;
           _interstitialAd = null;
           debugPrint("Interstitial load err: $err");
+          if (_interstitialRetryCount < 3) {
+            _interstitialRetryCount++;
+            _interstitialRetryTimer?.cancel();
+            _interstitialRetryTimer = Timer(Duration(seconds: 15 * _interstitialRetryCount), preloadInterstitial);
+          }
         },
       ),
     );
@@ -2351,12 +2398,19 @@ class SmartAdManager with WidgetsBindingObserver {
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state == AppLifecycleState.resumed && _pendingShowOnResume) {
-      _pendingShowOnResume = false;
-      final armedAt = _pendingArmedAt;
-      _pendingArmedAt = null;
-      if (armedAt != null && DateTime.now().difference(armedAt) <= const Duration(minutes: 3)) {
-        Future.delayed(const Duration(milliseconds: 300), _showNowIfReady);
+    if (state == AppLifecycleState.resumed) {
+      if (!AdConsentManager.canRequestAdsNotifier.value) {
+        unawaited(AdConsentManager.initializeConsentAndAds());
+      } else if (_interstitialAd == null && !_isLoadingInterstitial) {
+        preloadInterstitial();
+      }
+      if (_pendingShowOnResume) {
+        _pendingShowOnResume = false;
+        final armedAt = _pendingArmedAt;
+        _pendingArmedAt = null;
+        if (armedAt != null && DateTime.now().difference(armedAt) <= const Duration(minutes: 3)) {
+          Future.delayed(const Duration(milliseconds: 300), _showNowIfReady);
+        }
       }
     }
   }
@@ -3178,7 +3232,7 @@ class MainDashboardScreen extends StatefulWidget {
   State<MainDashboardScreen> createState() => _MainDashboardScreenState();
 }
 
-class _MainDashboardScreenState extends State<MainDashboardScreen> {
+class _MainDashboardScreenState extends State<MainDashboardScreen> with WidgetsBindingObserver {
   int _currentTabIndex = 0;
   List<Map<String, dynamic>> _savedDocs = [];
   List<Map<String, dynamic>> _filteredDocs = [];
@@ -3191,10 +3245,13 @@ class _MainDashboardScreenState extends State<MainDashboardScreen> {
   final List<String> _selectedDocIdsOrder = [];
   BannerAd? _bannerAd;
   bool _isBannerLoaded = false;
+  int _bannerRetryAttempt = 0;
+  Timer? _bannerRetryTimer;
 
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _loadUserFolders();
     _loadSavedDocs();
     _searchController.addListener(_filterDocs);
@@ -3206,6 +3263,8 @@ class _MainDashboardScreenState extends State<MainDashboardScreen> {
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    _bannerRetryTimer?.cancel();
     AdConsentManager.canRequestAdsNotifier.removeListener(_onAdConsentChanged);
     _searchController.removeListener(_filterDocs);
     _searchController.dispose();
@@ -3213,26 +3272,44 @@ class _MainDashboardScreenState extends State<MainDashboardScreen> {
     super.dispose();
   }
 
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed && _bannerAd == null && AdConsentManager.canRequestAdsNotifier.value && mounted) {
+      _bannerRetryAttempt = 0;
+      _loadBannerAd();
+    }
+  }
+
   void _onAdConsentChanged() {
     if (AdConsentManager.canRequestAdsNotifier.value && _bannerAd == null && mounted) {
+      _bannerRetryAttempt = 0;
       _loadBannerAd();
     }
   }
 
   void _loadBannerAd() {
-    if (_bannerAd != null) return;
+    if (_bannerAd != null || !AdConsentManager.canRequestAdsNotifier.value) return;
+    _bannerRetryTimer?.cancel();
     _bannerAd = BannerAd(
       adUnitId: SmartAdManager.bannerAdUnitId,
       request: const AdRequest(),
       size: AdSize.banner,
       listener: BannerAdListener(
         onAdLoaded: (_) {
+          _bannerRetryAttempt = 0;
           if (mounted) setState(() => _isBannerLoaded = true);
         },
         onAdFailedToLoad: (ad, err) {
           ad.dispose();
           _bannerAd = null;
+          if (mounted) setState(() => _isBannerLoaded = false);
           debugPrint("BannerAd err: $err");
+          if (_bannerRetryAttempt < 4) {
+            _bannerRetryAttempt++;
+            _bannerRetryTimer = Timer(Duration(seconds: 10 * _bannerRetryAttempt), () {
+              if (mounted) _loadBannerAd();
+            });
+          }
         },
       ),
     )..load();
@@ -4132,11 +4209,15 @@ class _MainDashboardScreenState extends State<MainDashboardScreen> {
               onPressed: () => _startDocScan(),
               child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [const Icon(Icons.camera_alt_rounded, size: 22), Text(AppLang.tr('scan'), style: const TextStyle(fontSize: 9, fontWeight: FontWeight.bold))]),
             ),
-      bottomNavigationBar: _isDocSelectionMode
-          ? Container(
-              color: Theme.of(context).cardColor,
-              padding: const EdgeInsets.symmetric(vertical: 6, horizontal: 4),
-              child: SafeArea(
+      bottomNavigationBar: SafeArea(
+        top: false,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            if (_isDocSelectionMode)
+              Container(
+                color: Theme.of(context).cardColor,
+                padding: const EdgeInsets.symmetric(vertical: 6, horizontal: 4),
                 child: SingleChildScrollView(
                   scrollDirection: Axis.horizontal,
                   child: Row(
@@ -4153,41 +4234,36 @@ class _MainDashboardScreenState extends State<MainDashboardScreen> {
                     ],
                   ),
                 ),
-              ),
-            )
-          : SafeArea(
-              top: false,
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  BottomAppBar(
-                    shape: const CircularNotchedRectangle(),
-                    notchMargin: 8,
-                    elevation: 10,
-                    color: Theme.of(context).cardColor,
-                    child: SizedBox(
-                      height: 58,
-                      child: Row(
-                        mainAxisAlignment: MainAxisAlignment.spaceAround,
-                        children: [
-                          InkWell(onTap: () => setState(() => _currentTabIndex = 0), child: Padding(padding: const EdgeInsets.symmetric(horizontal: 14), child: Column(mainAxisSize: MainAxisSize.min, children: [Icon(Icons.folder_special_rounded, color: _currentTabIndex == 0 ? appPrimaryColor.value : Colors.grey, size: 24), Text(AppLang.tr('docs'), style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: _currentTabIndex == 0 ? appPrimaryColor.value : Colors.grey))]))),
-                          const SizedBox(width: 48),
-                          InkWell(onTap: () => setState(() => _currentTabIndex = 1), child: Padding(padding: const EdgeInsets.symmetric(horizontal: 14), child: Column(mainAxisSize: MainAxisSize.min, children: [Icon(Icons.auto_awesome_mosaic_rounded, color: _currentTabIndex == 1 ? appPrimaryColor.value : Colors.grey, size: 24), Text(AppLang.tr('tools'), style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: _currentTabIndex == 1 ? appPrimaryColor.value : Colors.grey))]))),
-                        ],
-                      ),
-                    ),
+              )
+            else
+              BottomAppBar(
+                shape: const CircularNotchedRectangle(),
+                notchMargin: 8,
+                elevation: 10,
+                color: Theme.of(context).cardColor,
+                child: SizedBox(
+                  height: 58,
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceAround,
+                    children: [
+                      InkWell(onTap: () => setState(() => _currentTabIndex = 0), child: Padding(padding: const EdgeInsets.symmetric(horizontal: 14), child: Column(mainAxisSize: MainAxisSize.min, children: [Icon(Icons.folder_special_rounded, color: _currentTabIndex == 0 ? appPrimaryColor.value : Colors.grey, size: 24), Text(AppLang.tr('docs'), style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: _currentTabIndex == 0 ? appPrimaryColor.value : Colors.grey))]))),
+                      const SizedBox(width: 48),
+                      InkWell(onTap: () => setState(() => _currentTabIndex = 1), child: Padding(padding: const EdgeInsets.symmetric(horizontal: 14), child: Column(mainAxisSize: MainAxisSize.min, children: [Icon(Icons.auto_awesome_mosaic_rounded, color: _currentTabIndex == 1 ? appPrimaryColor.value : Colors.grey, size: 24), Text(AppLang.tr('tools'), style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: _currentTabIndex == 1 ? appPrimaryColor.value : Colors.grey))]))),
+                    ],
                   ),
-                  if (_isBannerLoaded && _bannerAd != null)
-                    Container(
-                      color: Theme.of(context).scaffoldBackgroundColor,
-                      alignment: Alignment.center,
-                      width: double.infinity,
-                      height: _bannerAd!.size.height.toDouble(),
-                      child: SizedBox(width: _bannerAd!.size.width.toDouble(), height: _bannerAd!.size.height.toDouble(), child: AdWidget(ad: _bannerAd!)),
-                    ),
-                ],
+                ),
               ),
-            ),
+            if (_isBannerLoaded && _bannerAd != null)
+              Container(
+                color: Theme.of(context).scaffoldBackgroundColor,
+                alignment: Alignment.center,
+                width: double.infinity,
+                height: _bannerAd!.size.height.toDouble(),
+                child: SizedBox(width: _bannerAd!.size.width.toDouble(), height: _bannerAd!.size.height.toDouble(), child: AdWidget(ad: _bannerAd!)),
+              ),
+          ],
+        ),
+      ),
     );
   }
   Widget _buildAppDrawer(bool isDark) {
@@ -7284,7 +7360,6 @@ class _ResumeBuilderScreenState extends State<ResumeBuilderScreen> {
     );
   }
 }
-// ==================== PART 5B OF 6 END ====================
 // ==================== PART 5C OF 6 START ====================
 // 10. POWERPOINT / SLIDES MAKER
 class PowerPointStudioScreen extends StatefulWidget {
@@ -7908,3 +7983,4 @@ class _QrRectPainter extends CustomPainter {
   bool shouldRepaint(covariant _QrRectPainter oldDelegate) => true;
 }
 // ==================== PART 5C OF 6 END ====================
+// ==================== PART 5B OF 6 END ====================
